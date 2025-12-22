@@ -77,6 +77,73 @@ router.get('/statistics', async (req, res) => {
   }
 });
 
+// [FIX] Issue #3: Real-Time "Today" Statistics for Mess Staff
+router.get('/stats/today', async (req, res) => {
+  try {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+    
+    const endOfDay = new Date();
+    endOfDay.setHours(23, 59, 59, 999);
+
+    // Today's bookings and revenue (paid only)
+    const todayPaidStats = await Booking.aggregate([
+      { 
+        $match: { 
+          date: { $gte: startOfDay.toISOString().split('T')[0], $lte: endOfDay.toISOString().split('T')[0] },
+          status: 'paid' 
+        }
+      },
+      {
+        $group: {
+          _id: null,
+          count: { $sum: 1 },
+          revenue: { $sum: '$amount' },
+          totalPersons: { $sum: '$persons' }
+        }
+      }
+    ]);
+
+    // Today's bookings by meal type (for kitchen planning)
+    const todayMealTypeStats = await Booking.aggregate([
+      { 
+        $match: { 
+          date: { $gte: startOfDay.toISOString().split('T')[0], $lte: endOfDay.toISOString().split('T')[0] },
+          status: 'paid' 
+        }
+      },
+      {
+        $group: {
+          _id: '$mealType',
+          count: { $sum: 1 },
+          persons: { $sum: '$persons' }
+        }
+      }
+    ]);
+
+    // Today's pending bookings
+    const todayPendingCount = await Booking.countDocuments({
+      date: { $gte: startOfDay.toISOString().split('T')[0], $lte: endOfDay.toISOString().split('T')[0] },
+      status: 'pending'
+    });
+
+    res.json({
+      date: new Date().toISOString().split('T')[0],
+      bookingsToday: todayPaidStats[0]?.count || 0,
+      revenueToday: todayPaidStats[0]?.revenue || 0,
+      personsToday: todayPaidStats[0]?.totalPersons || 0,
+      pendingToday: todayPendingCount,
+      mealBreakdown: todayMealTypeStats.reduce((acc, item) => {
+        acc[item._id] = { bookings: item.count, persons: item.persons };
+        return acc;
+      }, {})
+    });
+  } catch (err) {
+    console.error('Admin - Error fetching today stats:', err);
+    res.status(500).json({ error: 'Failed to fetch today statistics', details: err.message });
+  }
+});
+
 // Get all users (admin only)
 router.get('/users', async (req, res) => {
   try {

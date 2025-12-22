@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import Login from './pages/Login';
@@ -53,10 +54,23 @@ function AppRoutes() {
   );
 }
 
-export default function App() {
+function App() {
+  // Load Razorpay script on app initialization
+  useEffect(() => {
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onerror = () => {
+      console.error('Failed to load Razorpay script');
+    };
+    document.body.appendChild(script);
+  }, []);
+
   return (
     <AuthProvider>
       <AppRoutes />
     </AuthProvider>
   );
 }
+
+export default App;
